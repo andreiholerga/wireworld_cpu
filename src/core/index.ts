@@ -3,4 +3,12 @@
  *
  * @module core
  */
-export { CellState, type CellStateValue, isValidCellState } from './cellState.ts';
+export {
+  ALL_CELL_STATES,
+  CellState,
+  type CellStateValue,
+  assertValidCellState,
+  getCellStateName,
+  isValidCellState,
+} from './cellState.ts';
+export { type CellStateCounts, Grid, MAX_GRID_DIMENSION } from './grid.ts';
