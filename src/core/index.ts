@@ -12,3 +12,10 @@ export {
   isValidCellState,
 } from './cellState.ts';
 export { type CellStateCounts, Grid, MAX_GRID_DIMENSION } from './grid.ts';
+export {
+  MAX_STEP_COUNT,
+  WireworldSimulator,
+  countElectronHeadNeighbors,
+  stepGrid,
+  stepGridInto,
+} from './simulator.ts';
