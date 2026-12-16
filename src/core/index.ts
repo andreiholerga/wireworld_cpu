@@ -13,6 +13,14 @@ export {
 } from './cellState.ts';
 export { type CellStateCounts, Grid, MAX_GRID_DIMENSION } from './grid.ts';
 export {
+  type PatternFormat,
+  parseAsciiPattern,
+  parsePattern,
+  parseRlePattern,
+  serializeAsciiPattern,
+  serializeRlePattern,
+} from './pattern.ts';
+export {
   MAX_STEP_COUNT,
   WireworldSimulator,
   countElectronHeadNeighbors,
