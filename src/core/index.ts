@@ -11,6 +11,16 @@ export {
   getCellStateName,
   isValidCellState,
 } from './cellState.ts';
+export {
+  type BuiltCircuit,
+  CircuitBuilder,
+  type ModuleRegion,
+  type Point,
+  type ProbeDirection,
+  type SignalProbe,
+  type StampOptions,
+  type WireAxisOrder,
+} from './circuitBuilder.ts';
 export { type CellStateCounts, Grid, MAX_GRID_DIMENSION } from './grid.ts';
 export {
   type PatternFormat,
