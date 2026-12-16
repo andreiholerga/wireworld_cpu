@@ -1,6 +1,6 @@
 {
   "$schema": "https://typedoc.org/schema.json",
-  "entryPoints": ["src/core/index.ts", "src/services/index.ts"],
+  "entryPoints": ["src/core/index.ts", "src/components/index.ts", "src/services/index.ts"],
   "out": "docs/api",
   "name": "Wireworld Von Neumann CPU — API Documentation",
   "readme": "README.md",
