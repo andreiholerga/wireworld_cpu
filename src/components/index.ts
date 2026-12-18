@@ -11,7 +11,9 @@ export {
   createRippleCarryAdder8,
   createSubtractor8,
   createWireCrossover,
+  drawSerpentineDelay,
   readByteProbes,
+  splitVerticalSymmetric,
 } from './adders.ts';
 export {
   type DiodeDirection,
@@ -26,3 +28,15 @@ export {
   createXorGate,
   isProbeHigh,
 } from './gates.ts';
+export {
+  REGISTER_8_READ_LATENCY,
+  REGISTER_BIT_READ_LATENCY,
+  REGISTER_LOOP_PERIOD,
+  type RegisterCircuit,
+  type RegisterCycleInputs,
+  createRegister8,
+  createRegisterBit,
+  isRegisterBitOutputHigh,
+  pulseRegister8,
+  readRegister8Outputs,
+} from './register.ts';

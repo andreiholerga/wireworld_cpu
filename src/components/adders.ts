@@ -252,15 +252,24 @@ export function createFullAdder(): AdderCircuit {
 
 /**
  * Draws a planar Wireworld serpentine delay wire from `(xStart, yStart)` to `(xEnd, yEnd)`
- * adding exactly `extraTicks` even ticks over `xEnd - xStart` using 135-degree U-turns.
+ * adding `extraTicks` even ticks over `xEnd - xStart` using 135-degree U-turns.
+ *
+ * @param builder - Target {@link CircuitBuilder}.
+ * @param xStart - Starting column coordinate.
+ * @param xEnd - Ending column coordinate.
+ * @param yStart - Starting row coordinate.
+ * @param yEnd - Ending row coordinate.
+ * @param extraTicks - Even number of delay ticks above `xEnd - xStart`.
+ * @param maxSegmentWidth - Maximum single-hairpin horizontal width (defaults to `770`).
  */
-function drawSerpentineDelay(
+export function drawSerpentineDelay(
   builder: CircuitBuilder,
   xStart: number,
   xEnd: number,
   yStart: number,
   yEnd: number,
   extraTicks: number,
+  maxSegmentWidth = 770,
 ): void {
   if (extraTicks === 0) {
     builder.drawSegment(xStart, yStart, xEnd, yEnd);
@@ -268,7 +277,7 @@ function drawSerpentineDelay(
   }
 
   let hairpins = 1;
-  while (hairpins < 4 && (extraTicks - 4 * hairpins) / (2 * hairpins) > 770) {
+  while (hairpins < 4 && (extraTicks - 4 * hairpins) / (2 * hairpins) > maxSegmentWidth) {
     hairpins += 1;
   }
 
@@ -302,8 +311,14 @@ function drawSerpentineDelay(
 
 /**
  * Splits a signal vertically by `+/- delta` rows without diagonal corner shortcuts.
+ *
+ * @param builder - Target {@link CircuitBuilder}.
+ * @param x - Branch junction column.
+ * @param y - Center row coordinate.
+ * @param delta - Symmetric vertical half-span (`>= 2`).
+ * @param xNext - Destination column for both horizontal output branches.
  */
-function splitVerticalSymmetric(
+export function splitVerticalSymmetric(
   builder: CircuitBuilder,
   x: number,
   y: number,
