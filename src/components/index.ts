@@ -5,9 +5,13 @@
  */
 export {
   type AdderCircuit,
+  assertUint8,
   createFullAdder,
   createHalfAdder,
+  createRippleCarryAdder8,
+  createSubtractor8,
   createWireCrossover,
+  readByteProbes,
 } from './adders.ts';
 export {
   type DiodeDirection,

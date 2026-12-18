@@ -2,15 +2,16 @@ import {
   type BuiltCircuit,
   CellState,
   CircuitBuilder,
+  type Grid,
 } from '../core/index.ts';
-import { createAndGate, createOrGate, createXorGate } from './gates.ts';
+import { createAndGate, createNotGate, createOrGate, createXorGate, isProbeHigh } from './gates.ts';
 
 /**
  * Compiled multi-output Wireworld arithmetic/routing circuit with latency metadata.
  */
 export interface AdderCircuit extends BuiltCircuit {
-  /** Component kind identifier (`'crossover'`, `'half-adder'`, or `'full-adder'`). */
-  readonly kind: 'crossover' | 'half-adder' | 'full-adder';
+  /** Component kind identifier. */
+  readonly kind: 'crossover' | 'half-adder' | 'full-adder' | 'adder8' | 'subtractor8';
   /** Ordered input probe names. */
   readonly inputNames: readonly string[];
   /** Ordered output probe names. */
@@ -20,6 +21,46 @@ export interface AdderCircuit extends BuiltCircuit {
 }
 
 const RIGHT_DIODE_ASCII = ['....##....', '#####.####', '....##....'].join('\n');
+const BIT_ROW_STRIDE = 62;
+const FULL_ADDER_STAGE_PERIOD = 876;
+
+/**
+ * Validates that an operand is an unsigned 8-bit integer (`0..255`).
+ *
+ * @param value - Integer candidate.
+ * @param label - Parameter label for error messages.
+ * @returns Validated integer in `[0, 255]`.
+ * @throws `RangeError` When `value` is not an integer in `[0, 255]`.
+ */
+export function assertUint8(value: number, label = 'value'): number {
+  if (!Number.isInteger(value) || value < 0 || value > 255) {
+    throw new RangeError(`Invalid ${label}: expected integer in [0, 255], got ${String(value)}.`);
+  }
+  return value;
+}
+
+/**
+ * Reads an 8-bit unsigned integer from bit probes `${prefix}0`..`${prefix}7` on `grid`.
+ *
+ * @param grid - Simulated Wireworld grid.
+ * @param circuit - Compiled circuit owning the probes.
+ * @param prefix - Probe name prefix (e.g., `'S'` or `'D'`).
+ * @returns Unsigned 8-bit value (`0..255`).
+ * @throws `Error` When any bit probe `${prefix}0`..`${prefix}7` is missing.
+ */
+export function readByteProbes(grid: Grid, circuit: BuiltCircuit, prefix: string): number {
+  let value = 0;
+  for (let i = 0; i < 8; i += 1) {
+    const probe = circuit.probes.get(`${prefix}${i}`);
+    if (!probe) {
+      throw new Error(`Missing bit probe "${prefix}${i}".`);
+    }
+    if (isProbeHigh(grid, probe)) {
+      value |= 1 << i;
+    }
+  }
+  return value;
+}
 
 /**
  * Draws a +8-tick 135-degree octagonal delay detour starting from `(startX, y)` and
@@ -206,5 +247,237 @@ export function createFullAdder(): AdderCircuit {
     inputNames: ['A', 'B', 'CIN'],
     outputNames: ['SUM', 'COUT'],
     latencyTicks: 307,
+  };
+}
+
+/**
+ * Draws a planar Wireworld serpentine delay wire from `(xStart, yStart)` to `(xEnd, yEnd)`
+ * adding exactly `extraTicks` even ticks over `xEnd - xStart` using 135-degree U-turns.
+ */
+function drawSerpentineDelay(
+  builder: CircuitBuilder,
+  xStart: number,
+  xEnd: number,
+  yStart: number,
+  yEnd: number,
+  extraTicks: number,
+): void {
+  if (extraTicks === 0) {
+    builder.drawSegment(xStart, yStart, xEnd, yEnd);
+    return;
+  }
+
+  let hairpins = 1;
+  while (hairpins < 4 && (extraTicks - 4 * hairpins) / (2 * hairpins) > 770) {
+    hairpins += 1;
+  }
+
+  const totalHalf = (extraTicks - 4 * hairpins) / 2;
+  const baseWidth = Math.floor(totalHalf / hairpins);
+  const remainder = totalHalf % hairpins;
+  const xBase = xStart + 2;
+
+  builder.drawSegment(xStart, yStart, xBase, yStart);
+  let curY = yStart;
+
+  for (let i = 0; i < hairpins; i += 1) {
+    const w = baseWidth + (i < remainder ? 1 : 0);
+    if (w > 0) {
+      builder.drawSegment(xBase, curY, xBase + w, curY);
+      builder.drawSegment(xBase + w, curY + 2, xBase, curY + 2);
+    } else {
+      builder.setCell(xBase, curY + 2, CellState.Conductor);
+    }
+    builder.setCell(xBase + w + 1, curY + 1, CellState.Conductor);
+    builder.setCell(xBase - 1, curY + 3, CellState.Conductor);
+    builder.setCell(xBase, curY + 4, CellState.Conductor);
+    curY += 4;
+  }
+
+  const rise = Math.abs(curY - yEnd);
+  const diagStartX = xEnd - rise;
+  builder.drawSegment(xBase, curY, diagStartX, curY);
+  builder.drawSegment(diagStartX, curY, xEnd, yEnd);
+}
+
+/**
+ * Splits a signal vertically by `+/- delta` rows without diagonal corner shortcuts.
+ */
+function splitVerticalSymmetric(
+  builder: CircuitBuilder,
+  x: number,
+  y: number,
+  delta: number,
+  xNext: number,
+): void {
+  builder.drawSegment(x + 1, y - 1, x + 1, y - delta + 1);
+  builder.drawSegment(x + 1, y + 1, x + 1, y + delta - 1);
+  builder.drawSegment(x + 2, y - delta, xNext, y - delta);
+  builder.drawSegment(x + 2, y + delta, xNext, y + delta);
+}
+
+/**
+ * Builds a genuine planar **8-bit Ripple-Carry Adder** inside the 4-state Wireworld CA by
+ * chaining eight {@link createFullAdder} stages with carry-return channels, {@link createWireCrossover}
+ * lane swaps, and serpentine delay equalization.
+ *
+ * All outputs (`S0..S7` and `COUT`) arrive simultaneously at exact generation `latencyTicks = 8173`.
+ *
+ * @returns Compiled {@link AdderCircuit} with inputs `A0..A7`, `B0..B7`, `CIN` and outputs `S0..S7`, `COUT`.
+ */
+export function createRippleCarryAdder8(): AdderCircuit {
+  const fullAdder = createFullAdder();
+  const crossover = createWireCrossover();
+
+  const xFa = 930;
+  const xC1 = xFa - 124;
+  const xC2 = xFa - 62;
+  const rightCoilStart = xFa + 295;
+  const outX = rightCoilStart + 800;
+  const width = outX + 2;
+  const height = 7 * BIT_ROW_STRIDE + 58;
+
+  const builder = new CircuitBuilder(width, height);
+  const inputNames: string[] = [];
+  const outputNames: string[] = [];
+
+  for (let i = 0; i < 8; i += 1) {
+    const yi = i * BIT_ROW_STRIDE;
+    builder.stampGrid(fullAdder.grid, xFa, yi, { transparentEmpty: true });
+
+    const leftExtra = i * FULL_ADDER_STAGE_PERIOD;
+    const rightExtra = (7 - i) * FULL_ADDER_STAGE_PERIOD;
+
+    if (i === 0) {
+      builder.drawSegment(0, yi + 2, xFa - 1, yi + 2);
+      builder.drawSegment(0, yi + 22, xFa - 1, yi + 22);
+      builder.drawSegment(0, yi + 40, xFa - 1, yi + 40);
+      builder.addProbe('CIN', 0, yi + 40, 'input');
+    } else {
+      const yPrev = (i - 1) * BIT_ROW_STRIDE;
+      builder
+        .drawSegment(xFa + 292, yPrev + 44, xFa + 295, yPrev + 47)
+        .drawSegment(xFa + 295, yPrev + 48, xFa + 295, yPrev + 58)
+        .setCell(xFa + 294, yPrev + 59, CellState.Conductor)
+        .drawSegment(xFa + 293, yPrev + 59, xC1 - 3, yPrev + 59)
+        .drawSegment(xC1 - 4, yPrev + 60, xC1 - 4, yi + 1)
+        .setCell(xC1 - 3, yi + 2, CellState.Conductor)
+        .drawSegment(xC1 - 2, yi + 2, xC1 - 1, yi + 2);
+
+      builder.stampGrid(crossover.grid, xC1, yi, { transparentEmpty: true });
+      builder.stampGrid(crossover.grid, xC2, yi + 20, { transparentEmpty: true });
+
+      builder
+        .setCell(xC1 + 52, yi + 3, CellState.Conductor)
+        .drawSegment(xC1 + 53, yi + 2, xFa - 1, yi + 2);
+      builder
+        .drawSegment(xC1 + 52, yi + 13, xC1 + 60, yi + 21)
+        .setCell(xC1 + 61, yi + 22, CellState.Conductor);
+      builder
+        .setCell(xC2 + 52, yi + 23, CellState.Conductor)
+        .drawSegment(xC2 + 53, yi + 22, xFa - 1, yi + 22);
+      builder
+        .drawSegment(xC2 + 52, yi + 33, xC2 + 59, yi + 40)
+        .drawSegment(xC2 + 60, yi + 40, xFa - 1, yi + 40);
+
+      drawSerpentineDelay(builder, 0, xC1 - 1, yi + 2, yi + 12, leftExtra);
+      drawSerpentineDelay(builder, 0, xC2 - 1, yi + 22, yi + 32, leftExtra);
+    }
+
+    builder.drawSegment(xFa + 292, yi + 16, rightCoilStart, yi + 16);
+    drawSerpentineDelay(builder, rightCoilStart, outX, yi + 16, yi + 16, rightExtra);
+
+    builder.addProbe(`A${i}`, 0, yi + 2, 'input');
+    builder.addProbe(`B${i}`, 0, yi + 22, 'input');
+    builder.addProbe(`S${i}`, outX, yi + 16, 'output');
+    inputNames.push(`A${i}`, `B${i}`);
+    outputNames.push(`S${i}`);
+  }
+
+  inputNames.push('CIN');
+  const y7 = 7 * BIT_ROW_STRIDE;
+  builder.drawSegment(xFa + 292, y7 + 43, outX, y7 + 43);
+  builder.addProbe('COUT', outX, y7 + 43, 'output');
+  outputNames.push('COUT');
+  builder.addRegion('ADDER8', 0, 0, width, height);
+
+  return {
+    ...builder.build(),
+    kind: 'adder8',
+    inputNames,
+    outputNames,
+    latencyTicks: 8173,
+  };
+}
+
+/**
+ * Builds a genuine planar **8-bit Two's-Complement Subtractor** (`D = A + ~B + 1`) inside
+ * the 4-state Wireworld CA by combining a symmetric `CLK` distribution H-tree, eight
+ * {@link createNotGate} inverters for `~B`, carry-in `+1` injection, and {@link createRippleCarryAdder8}.
+ *
+ * Pulse `CLK` alongside `A0..A7` and `B0..B7` at tick 0; `D0..D7` and `COUT` (`1` when `A >= B`)
+ * emerge simultaneously at exact generation `latencyTicks = 8890`.
+ *
+ * @returns Compiled {@link AdderCircuit} with inputs `A0..A7`, `B0..B7`, `CLK` and outputs `D0..D7`, `COUT`.
+ */
+export function createSubtractor8(): AdderCircuit {
+  const notGate = createNotGate();
+  const adder8 = createRippleCarryAdder8();
+
+  const xInput = 231;
+  const xNot = 480;
+  const xAddOffset = 502;
+  const width = xAddOffset + adder8.grid.width;
+  const height = adder8.grid.height;
+
+  const builder = new CircuitBuilder(width, height);
+  builder.stampGrid(adder8.grid, xAddOffset, 0);
+
+  // Symmetric 8-leaf CLK binary H-tree from (0, 245) to x=228 across all 8 bit slices
+  builder.drawSegment(0, 245, 4, 245);
+  splitVerticalSymmetric(builder, 4, 245, 124, 8);
+  splitVerticalSymmetric(builder, 8, 121, 62, 12);
+  splitVerticalSymmetric(builder, 8, 369, 62, 12);
+  for (const midY of [59, 183, 307, 431]) {
+    splitVerticalSymmetric(builder, 12, midY, 31, 228);
+  }
+
+  const inputNames: string[] = [];
+  const outputNames: string[] = [];
+
+  for (let i = 0; i < 8; i += 1) {
+    const yi = i * BIT_ROW_STRIDE;
+    builder.stampGrid(notGate.grid, xNot, yi + 21, { transparentEmpty: true });
+    builder.drawSegment(229, yi + 28, xNot - 1, yi + 28);
+    builder.drawSegment(xNot + 17, yi + 27, xAddOffset, yi + 22);
+
+    drawSerpentineDelay(builder, xInput, xAddOffset - 1, yi + 2, yi + 2, 446);
+    drawSerpentineDelay(builder, xInput, xNot - 1, yi + 22, yi + 22, 442);
+
+    builder.addProbe(`A${i}`, xInput, yi + 2, 'input');
+    builder.addProbe(`B${i}`, xInput, yi + 22, 'input');
+    const sumProbe = adder8.probes.get(`S${i}`)!;
+    builder.addProbe(`D${i}`, xAddOffset + sumProbe.x, sumProbe.y, 'output');
+    inputNames.push(`A${i}`, `B${i}`);
+    outputNames.push(`D${i}`);
+  }
+
+  // Feed CLK[0] into Adder8.CIN for two's-complement +1
+  builder.drawSegment(229, 29, 240, 40);
+  drawSerpentineDelay(builder, 241, xAddOffset - 1, 40, 40, 4);
+
+  builder.addProbe('CLK', 0, 245, 'input');
+  inputNames.push('CLK');
+  const coutProbe = adder8.probes.get('COUT')!;
+  builder.addProbe('COUT', xAddOffset + coutProbe.x, coutProbe.y, 'output');
+  outputNames.push('COUT');
+  builder.addRegion('SUBTRACTOR8', 0, 0, width, height);
+
+  return {
+    ...builder.build(),
+    kind: 'subtractor8',
+    inputNames,
+    outputNames,
+    latencyTicks: 8890,
   };
 }

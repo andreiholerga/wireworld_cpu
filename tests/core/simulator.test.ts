@@ -107,6 +107,24 @@ describe('core/simulator', () => {
 
     a.rawBuffer()[0] = 99;
     expect(() => stepGridInto(a, b)).toThrow(RangeError);
+    expect(() => stepGrid(a, 1)).toThrow(RangeError);
+  });
+
+  it('matches brute-force stepGridInto across multi-tick corner and interior transitions', () => {
+    const initial = Grid.fromCells(5, 3, [
+      1, 2, 1, 2, 1,
+      0, 1, 0, 2, 1,
+      1, 0, 2, 1, 1,
+    ]);
+    let brute = initial.clone();
+    let scratch = new Grid(5, 3);
+    for (let t = 1; t <= 6; t += 1) {
+      stepGridInto(brute, scratch);
+      const tmp = brute;
+      brute = scratch;
+      scratch = tmp;
+      expect(stepGrid(initial, t).equals(brute)).toBe(true);
+    }
   });
 
   it('runs stateful WireworldSimulator with step, snapshot, and reset', () => {
@@ -118,6 +136,7 @@ describe('core/simulator', () => {
     expect(sim.height).toBe(1);
     expect(sim.current.equals(initial)).toBe(true);
 
+    expect(sim.step(0)).toBe(0);
     expect(sim.step()).toBe(1);
     expect(sim.tick).toBe(1);
     expect(sim.current.get(2, 0)).toBe(CellState.ElectronHead);

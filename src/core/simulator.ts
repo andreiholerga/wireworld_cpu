@@ -126,6 +126,84 @@ export function stepGridInto(source: Grid, target: Grid): void {
 }
 
 /**
+ * Advances `grid` in-place by `steps` generations using exact active-frontier Wireworld propagation.
+ *
+ * Only `ElectronHead`, `ElectronTail`, and `Conductor` cells adjacent to an `ElectronHead` can
+ * change state on any tick, yielding results bit-for-bit identical to {@link stepGridInto}.
+ */
+function stepGridActiveInPlace(
+  grid: Grid,
+  steps: number,
+  headCounts: Uint8Array,
+  candidates: Int32Array,
+): void {
+  const { width, height } = grid;
+  const buf = grid.rawBuffer();
+
+  let heads: number[] = [];
+  let tails: number[] = [];
+
+  for (let i = 0; i < buf.length; i += 1) {
+    const state = assertValidCellState(buf[i], `grid[${i}]`);
+    if (state === CellState.ElectronHead) {
+      heads.push(i);
+    } else if (state === CellState.ElectronTail) {
+      tails.push(i);
+    }
+  }
+
+  for (let step = 0; step < steps; step += 1) {
+    let candLen = 0;
+    for (let h = 0; h < heads.length; h += 1) {
+      const idx = heads[h];
+      const x = idx % width;
+      const y = (idx - x) / width;
+      const yMin = y > 0 ? y - 1 : 0;
+      const yMax = y + 1 < height ? y + 1 : height - 1;
+      const xMin = x > 0 ? x - 1 : 0;
+      const xMax = x + 1 < width ? x + 1 : width - 1;
+
+      for (let ny = yMin; ny <= yMax; ny += 1) {
+        const rowOffset = ny * width;
+        for (let nx = xMin; nx <= xMax; nx += 1) {
+          if (nx === x && ny === y) {
+            continue;
+          }
+          const nIdx = rowOffset + nx;
+          if (buf[nIdx] === CellState.Conductor) {
+            if (headCounts[nIdx] === 0) {
+              candidates[candLen] = nIdx;
+              candLen += 1;
+            }
+            headCounts[nIdx] += 1;
+          }
+        }
+      }
+    }
+
+    const nextHeads: number[] = [];
+    for (let t = 0; t < tails.length; t += 1) {
+      buf[tails[t]] = CellState.Conductor;
+    }
+    for (let h = 0; h < heads.length; h += 1) {
+      buf[heads[h]] = CellState.ElectronTail;
+    }
+    for (let c = 0; c < candLen; c += 1) {
+      const nIdx = candidates[c];
+      const count = headCounts[nIdx];
+      headCounts[nIdx] = 0;
+      if (count === 1 || count === 2) {
+        buf[nIdx] = CellState.ElectronHead;
+        nextHeads.push(nIdx);
+      }
+    }
+
+    tails = heads;
+    heads = nextHeads;
+  }
+}
+
+/**
  * Pure helper that advances a copy of `grid` by `steps` Wireworld generations.
  *
  * @param grid - Initial grid state (not mutated).
@@ -135,29 +213,24 @@ export function stepGridInto(source: Grid, target: Grid): void {
  */
 export function stepGrid(grid: Grid, steps = 1): Grid {
   const validatedSteps = assertValidStepCount(steps);
+  const next = grid.clone();
   if (validatedSteps === 0) {
-    return grid.clone();
+    return next;
   }
 
-  let front = grid.clone();
-  let back = new Grid(grid.width, grid.height);
-
-  for (let i = 0; i < validatedSteps; i += 1) {
-    stepGridInto(front, back);
-    const swap = front;
-    front = back;
-    back = swap;
-  }
-
-  return front;
+  const headCounts = new Uint8Array(next.size);
+  const candidates = new Int32Array(next.size);
+  stepGridActiveInPlace(next, validatedSteps, headCounts, candidates);
+  return next;
 }
 
 /**
- * Stateful double-buffered Wireworld simulator for continuous execution and tick tracking.
+ * Stateful Wireworld simulator for continuous execution and tick tracking.
  */
 export class WireworldSimulator {
   private front: Grid;
-  private back: Grid;
+  private headCounts: Uint8Array;
+  private candidates: Int32Array;
   private tickCount = 0;
 
   /**
@@ -167,7 +240,8 @@ export class WireworldSimulator {
    */
   public constructor(initialGrid: Grid) {
     this.front = initialGrid.clone();
-    this.back = new Grid(initialGrid.width, initialGrid.height);
+    this.headCounts = new Uint8Array(this.front.size);
+    this.candidates = new Int32Array(this.front.size);
   }
 
   /**
@@ -216,13 +290,10 @@ export class WireworldSimulator {
    */
   public step(ticks = 1): number {
     const validatedTicks = assertValidStepCount(ticks);
-    for (let i = 0; i < validatedTicks; i += 1) {
-      stepGridInto(this.front, this.back);
-      const swap = this.front;
-      this.front = this.back;
-      this.back = swap;
+    if (validatedTicks > 0) {
+      stepGridActiveInPlace(this.front, validatedTicks, this.headCounts, this.candidates);
+      this.tickCount += validatedTicks;
     }
-    this.tickCount += validatedTicks;
     return this.tickCount;
   }
 
@@ -233,7 +304,8 @@ export class WireworldSimulator {
    */
   public reset(newGrid: Grid): void {
     this.front = newGrid.clone();
-    this.back = new Grid(newGrid.width, newGrid.height);
+    this.headCounts = new Uint8Array(this.front.size);
+    this.candidates = new Int32Array(this.front.size);
     this.tickCount = 0;
   }
 }
