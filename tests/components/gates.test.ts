@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type GateCircuit,
+  createAndGate,
   createClockGenerator,
   createDiode,
   createNotGate,
   createOrGate,
+  createXorGate,
   isProbeHigh,
 } from '../../src/components/gates.ts';
 import { CellState, CircuitBuilder, stepGrid } from '../../src/core/index.ts';
@@ -13,7 +16,7 @@ import { CellState, CircuitBuilder, stepGrid } from '../../src/core/index.ts';
  * when x > 0 or inside an added lead-in), steps for `latencyTicks`, and checks `OUT`.
  */
 function runGateWithInputs(
-  circuit: ReturnType<typeof createOrGate> | ReturnType<typeof createNotGate>,
+  circuit: GateCircuit,
   activeInputs: readonly string[],
 ): boolean {
   // Extend 1 column left so x=0 inputs can receive a clean (tail at x=0, head at x=1) pulse.
@@ -146,6 +149,63 @@ describe('components/gates', () => {
     let sim = suppressed.buildGrid();
     const shiftedOut = { ...probeOut, x: probeOut.x + 1 };
     for (let t = 1; t <= 25; t += 1) {
+      sim = stepGrid(sim, 1);
+      expect(isProbeHigh(sim, shiftedOut)).toBe(false);
+    }
+  });
+
+  it('verifies the full truth table and clean quiescence of the Wireworld AND gate', () => {
+    const andGate = createAndGate();
+
+    expect(runGateWithInputs(andGate, [])).toBe(false); // 0 AND 0 = 0
+    expect(runGateWithInputs(andGate, ['A'])).toBe(false); // 1 AND 0 = 0
+    expect(runGateWithInputs(andGate, ['B'])).toBe(false); // 0 AND 1 = 0
+    expect(runGateWithInputs(andGate, ['A', 'B'])).toBe(true); // 1 AND 1 = 1
+
+    // Verify no stray pulses remain across 80 ticks for A=1, B=0 and A=1, B=1
+    for (const active of [['A'], ['B'], ['A', 'B']] as const) {
+      const builder = new CircuitBuilder(andGate.grid.width + 1, andGate.grid.height);
+      builder.stampGrid(andGate.grid, 1, 0);
+      for (const name of active) {
+        const probe = andGate.probes.get(name)!;
+        builder.setCell(probe.x, probe.y, CellState.ElectronTail);
+        builder.setCell(probe.x + 1, probe.y, CellState.ElectronHead);
+      }
+      const outProbe = andGate.probes.get('OUT')!;
+      const shiftedOut = { ...outProbe, x: outProbe.x + 1 };
+      let sim = builder.buildGrid();
+      const hitTicks: number[] = [];
+      for (let t = 1; t <= 80; t += 1) {
+        sim = stepGrid(sim, 1);
+        if (isProbeHigh(sim, shiftedOut)) {
+          hitTicks.push(t);
+        }
+      }
+      expect(hitTicks).toEqual(active.length === 2 ? [andGate.latencyTicks] : []);
+      expect(sim.countStates().electronHead).toBe(0);
+    }
+  });
+
+  it('verifies the full truth table and zero crosstalk of the Wireworld XOR gate', () => {
+    const xorGate = createXorGate();
+
+    expect(runGateWithInputs(xorGate, [])).toBe(false); // 0 XOR 0 = 0
+    expect(runGateWithInputs(xorGate, ['A'])).toBe(true); // 1 XOR 0 = 1
+    expect(runGateWithInputs(xorGate, ['B'])).toBe(true); // 0 XOR 1 = 1
+    expect(runGateWithInputs(xorGate, ['A', 'B'])).toBe(false); // 1 XOR 1 = 0
+
+    // Verify A=1, B=1 produces zero pulses at OUT across a 30-tick window
+    const builder = new CircuitBuilder(xorGate.grid.width + 1, xorGate.grid.height);
+    builder.stampGrid(xorGate.grid, 1, 0);
+    for (const name of ['A', 'B'] as const) {
+      const probe = xorGate.probes.get(name)!;
+      builder.setCell(probe.x, probe.y, CellState.ElectronTail);
+      builder.setCell(probe.x + 1, probe.y, CellState.ElectronHead);
+    }
+    const outProbe = xorGate.probes.get('OUT')!;
+    const shiftedOut = { ...outProbe, x: outProbe.x + 1 };
+    let sim = builder.buildGrid();
+    for (let t = 1; t <= 30; t += 1) {
       sim = stepGrid(sim, 1);
       expect(isProbeHigh(sim, shiftedOut)).toBe(false);
     }

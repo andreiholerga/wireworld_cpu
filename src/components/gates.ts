@@ -15,8 +15,8 @@ export type DiodeDirection = 'right' | 'left';
  * Compiled Wireworld component circuit with typed input/output probe metadata and signal latency.
  */
 export interface GateCircuit extends BuiltCircuit {
-  /** Component kind identifier (e.g., `'clock'`, `'diode'`, `'or'`, `'not'`). */
-  readonly kind: 'clock' | 'diode' | 'or' | 'not';
+  /** Component kind identifier (e.g., `'clock'`, `'diode'`, `'or'`, `'not'`, `'and'`, `'xor'`). */
+  readonly kind: 'clock' | 'diode' | 'or' | 'not' | 'and' | 'xor';
   /** Ordered list of input probe names (`[]` for clock generator). */
   readonly inputNames: readonly string[];
   /** Output probe name. */
@@ -99,6 +99,9 @@ export function createClockGenerator(period = 8, outputLength = 4): GateCircuit 
   };
 }
 
+const RIGHT_DIODE_ASCII = ['....##....', '#####.####', '....##....'].join('\n');
+const LEFT_DIODE_ASCII = ['....##....', '####.#####', '....##....'].join('\n');
+
 /**
  * Builds a unidirectional Wireworld diode allowing electrons to pass in `direction`
  * while annihilating electrons traveling in the opposite direction via the 3-head rule.
@@ -112,10 +115,7 @@ export function createDiode(direction: DiodeDirection = 'right'): GateCircuit {
     throw new Error(`Invalid diode direction "${String(direction)}": expected "right" or "left".`);
   }
 
-  const pattern =
-    direction === 'right'
-      ? ['....##....', '#####.####', '....##....'].join('\n')
-      : ['....##....', '####.#####', '....##....'].join('\n');
+  const pattern = direction === 'right' ? RIGHT_DIODE_ASCII : LEFT_DIODE_ASCII;
 
   const builder = new CircuitBuilder(10, 3);
   builder.stampAscii(pattern, 0, 0);
@@ -199,7 +199,7 @@ export function createNotGate(): GateCircuit {
   const builder = new CircuitBuilder(17, 12);
   builder
     // Input A + right diode
-    .stampAscii(['....##....', '#####.####', '....##....'].join('\n'), 0, 0)
+    .stampAscii(RIGHT_DIODE_ASCII, 0, 0)
     .drawSegment(10, 1, 11, 1)
     .drawSegment(12, 2, 12, 4)
     .drawSegment(11, 5, 13, 5)
@@ -224,5 +224,90 @@ export function createNotGate(): GateCircuit {
     inputNames: ['A', 'CLK'],
     outputName: 'OUT',
     latencyTicks: 20,
+  };
+}
+
+/**
+ * Builds a genuine, clockless, diode-isolated Wireworld `AND` gate (`OUT = A AND B`).
+ *
+ * Realized via dual 3-head suppression stages computing `A AND NOT(A AND NOT B)` so no
+ * external clock signal is required and both inputs remain isolated by forward diodes.
+ *
+ * @returns Compiled {@link GateCircuit} with `A`, `B` input probes and `OUT` output probe.
+ */
+export function createAndGate(): GateCircuit {
+  const builder = new CircuitBuilder(32, 20);
+  builder
+    // Input B -> forward diode -> 3-head inhibitor bar (10..12, 5)
+    .stampAscii(RIGHT_DIODE_ASCII, 0, 0)
+    .setCell(10, 1, CellState.Conductor)
+    .drawSegment(11, 2, 11, 4)
+    .drawSegment(10, 5, 12, 5)
+    // Input A -> forward diode -> splits at (10, 12) into A1 (up) and A2 (detour down)
+    .stampAscii(RIGHT_DIODE_ASCII, 0, 11)
+    .setCell(10, 12, CellState.Conductor)
+    .drawSegment(10, 11, 10, 7)
+    // Stage 1 junction O1 = (11, 6), producing X = A AND NOT B along y = 7
+    .setCell(11, 6, CellState.Conductor)
+    .drawSegment(12, 7, 25, 7)
+    .drawSegment(26, 8, 26, 10)
+    .drawSegment(25, 11, 27, 11)
+    // Stage 2 junction O2 = (26, 12), producing OUT = A AND NOT X = A AND B
+    .setCell(26, 12, CellState.Conductor)
+    .drawSegment(27, 13, 31, 13)
+    // Equalized delay loop for A2 from (10, 12) -> (25, 13)
+    .setCell(11, 13, CellState.Conductor)
+    .drawSegment(12, 14, 12, 18)
+    .drawSegment(13, 19, 16, 19)
+    .drawSegment(17, 18, 17, 14)
+    .drawSegment(18, 13, 25, 13)
+    .addProbe('A', 0, 12, 'input')
+    .addProbe('B', 0, 1, 'input')
+    .addProbe('OUT', 31, 13, 'output')
+    .addRegion('AND_GATE', 0, 0, 32, 20);
+
+  return {
+    ...builder.build(),
+    kind: 'and',
+    inputNames: ['A', 'B'],
+    outputName: 'OUT',
+    latencyTicks: 39,
+  };
+}
+
+/**
+ * Builds a genuine, diode-isolated Wireworld `XOR` gate (`OUT = A XOR B`).
+ *
+ * Combines two forward diodes with a symmetric Wireworld exclusive-OR junction where
+ * a single pulse passes cleanly to `OUT` while simultaneous `A` and `B` pulses collide
+ * and cancel out via the 3-head rule.
+ *
+ * @returns Compiled {@link GateCircuit} with `A`, `B` input probes and `OUT` output probe.
+ */
+export function createXorGate(): GateCircuit {
+  const layout = [
+    '....##.....#......',
+    '#####.######......',
+    '....##....###.....',
+    '..........#.######',
+    '....##....###.....',
+    '#####.######......',
+    '....##.....#......',
+  ].join('\n');
+
+  const builder = new CircuitBuilder(18, 7);
+  builder
+    .stampAscii(layout, 0, 0)
+    .addProbe('A', 0, 1, 'input')
+    .addProbe('B', 0, 5, 'input')
+    .addProbe('OUT', 17, 3, 'output')
+    .addRegion('XOR_GATE', 0, 0, 18, 7);
+
+  return {
+    ...builder.build(),
+    kind: 'xor',
+    inputNames: ['A', 'B'],
+    outputName: 'OUT',
+    latencyTicks: 17,
   };
 }
