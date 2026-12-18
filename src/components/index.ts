@@ -4,6 +4,12 @@
  * @module components
  */
 export {
+  type AdderCircuit,
+  createFullAdder,
+  createHalfAdder,
+  createWireCrossover,
+} from './adders.ts';
+export {
   type DiodeDirection,
   type GateCircuit,
   MAX_CLOCK_PERIOD,
