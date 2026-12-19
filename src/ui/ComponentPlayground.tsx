@@ -9,6 +9,7 @@ import {
   parsePlaygroundByte,
 } from '../services/index.ts';
 import { CanvasGridRenderer } from './CanvasGridRenderer.tsx';
+import { ElectronLegend } from './ElectronLegend.tsx';
 
 const cardStyle: CSSProperties = {
   backgroundColor: '#111827',
@@ -328,6 +329,8 @@ export function ComponentPlayground() {
       <div style={{ fontSize: '12px', color: '#94a3b8' }}>
         <strong style={{ color: '#e2e8f0' }}>{currentSpec.name}:</strong> {currentSpec.description}
       </div>
+
+      <ElectronLegend counts={gridSnap.countStates()} />
 
       <div style={{ flex: 1, minHeight: '420px' }}>
         <CanvasGridRenderer

@@ -128,13 +128,7 @@ export function AssemblyEditor({
         </div>
       ) : null}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, 1fr)',
-          gap: '10px',
-        }}
-      >
+      <div className="ww-editor-grid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <textarea
             value={source}

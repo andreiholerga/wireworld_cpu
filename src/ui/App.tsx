@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ModuleRegion } from '../core/index.ts';
 import {
   BUILTIN_PROGRAMS,
   SimulatorService,
@@ -9,6 +10,7 @@ import { AssemblyEditor } from './AssemblyEditor.tsx';
 import { CanvasGridRenderer } from './CanvasGridRenderer.tsx';
 import { ComponentPlayground } from './ComponentPlayground.tsx';
 import { CpuInspector } from './CpuInspector.tsx';
+import { ElectronLegend } from './ElectronLegend.tsx';
 import { SimulationToolbar } from './SimulationToolbar.tsx';
 import './styles.css';
 
@@ -37,6 +39,8 @@ export function App() {
   const [asmSource, setAsmSource] = useState(
     () => BUILTIN_PROGRAMS.find((p) => p.id === 'fibonacci')!.source,
   );
+  const [focusedModuleName, setFocusedModuleName] = useState<string | null>(null);
+  const [focusKey, setFocusKey] = useState(0);
 
   const syncSnapshot = useCallback((): void => {
     if (serviceRef.current) {
@@ -103,6 +107,14 @@ export function App() {
     syncSnapshot();
   }, [syncSnapshot]);
 
+  const handleFocusModule = useCallback((moduleName: string | null): void => {
+    setFocusedModuleName(moduleName);
+    setFocusKey((prev) => prev + 1);
+  }, []);
+
+  const focusedRegion: ModuleRegion | null =
+    focusedModuleName ? (snapshot.caRegions.get(focusedModuleName) ?? null) : null;
+
   useEffect(() => {
     if (!isPlaying) {
       return undefined;
@@ -116,16 +128,7 @@ export function App() {
   }, [isPlaying, speedHz, syncSnapshot]);
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: '100vh',
-        padding: '14px 18px',
-        gap: '12px',
-        backgroundColor: '#090d14',
-      }}
-    >
+    <div className="ww-shell">
       <header
         style={{
           display: 'flex',
@@ -214,21 +217,22 @@ export function App() {
             onReset={handleReset}
           />
 
-          <main
-            style={{
-              flex: 1,
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1.45fr) minmax(320px, 1fr)',
-              gap: '12px',
-              minHeight: '460px',
-            }}
-          >
+          <ElectronLegend
+            counts={snapshot.caGrid.countStates()}
+            regions={snapshot.caRegions}
+            activeModule={focusedModuleName}
+            onFocusModule={handleFocusModule}
+          />
+
+          <main className="ww-main-grid">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0 }}>
               <div style={{ flex: 1, minHeight: '380px' }}>
                 <CanvasGridRenderer
                   grid={snapshot.caGrid}
                   tick={snapshot.caTick}
                   regions={snapshot.caRegions}
+                  focusRegion={focusedRegion}
+                  focusKey={focusKey}
                 />
               </div>
               <AssemblyEditor

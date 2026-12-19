@@ -27,8 +27,10 @@ export interface CanvasGridRendererProps {
   readonly regions?: ReadonlyMap<string, ModuleRegion>;
   /** Optional signal probe pins overlaid on the grid (`CLK`, `D0..D7`, `OUT0..OUT7`, etc.). */
   readonly probes?: ReadonlyMap<string, SignalProbe>;
-  /** Optional target region to frame automatically whenever its identity changes. */
+  /** Optional target region to frame automatically whenever `focusKey` increments. */
   readonly focusRegion?: ModuleRegion | null;
+  /** Incrementing token allowing repeated zooms to the same region or full-view reset. */
+  readonly focusKey?: number;
   /** Optional accessible label for the canvas container. */
   readonly ariaLabel?: string;
 }
@@ -109,6 +111,7 @@ export function CanvasGridRenderer({
   regions,
   probes,
   focusRegion = null,
+  focusKey = 0,
   ariaLabel = 'Wireworld cellular automaton canvas',
 }: CanvasGridRendererProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -160,9 +163,13 @@ export function CanvasGridRenderer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [grid.width, grid.height]);
 
-  // Frame explicitly selected module region when triggered externally.
+  // Frame explicitly selected module region or restore full grid view when triggered externally.
   useEffect(() => {
+    if (focusKey === 0 && !focusRegion) {
+      return;
+    }
     if (!focusRegion) {
+      setCamera(computeFitCamera(viewport.width, viewport.height, 0, 0, grid.width, grid.height));
       return;
     }
     setCamera(
@@ -175,7 +182,7 @@ export function CanvasGridRenderer({
         focusRegion.height,
       ),
     );
-  }, [focusRegion, viewport.width, viewport.height]);
+  }, [focusRegion, focusKey, viewport.width, viewport.height, grid.width, grid.height]);
 
   // Draw current CA frame onto HiDPI HTML5 Canvas.
   useEffect(() => {
@@ -230,15 +237,16 @@ export function CanvasGridRenderer({
         const rw = region.width * cellSize;
         const rh = region.height * cellSize;
 
-        ctx.fillStyle = STATE_PALETTE.regionFill;
+        const isFocused = focusRegion?.name === region.name;
+        ctx.fillStyle = isFocused ? 'rgba(14, 116, 144, 0.22)' : STATE_PALETTE.regionFill;
         ctx.fillRect(rx, ry, rw, rh);
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = STATE_PALETTE.regionStroke;
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = isFocused ? '#38bdf8' : STATE_PALETTE.regionStroke;
+        ctx.lineWidth = isFocused ? 1.5 : 1;
         ctx.strokeRect(rx, ry, rw, rh);
         ctx.setLineDash([]);
 
-        ctx.fillStyle = STATE_PALETTE.regionText;
+        ctx.fillStyle = isFocused ? '#7dd3fc' : STATE_PALETTE.regionText;
         ctx.fillText(region.name, rx + 6, ry + 14);
       }
       ctx.restore();
@@ -340,7 +348,7 @@ export function CanvasGridRenderer({
     }
 
     ctx.restore();
-  }, [grid, camera, viewport, regions, probes, showProbes, showRegions]);
+  }, [grid, camera, viewport, regions, probes, showProbes, showRegions, focusRegion]);
 
   const zoomAtPoint = useCallback((factor: number, clientX?: number, clientY?: number) => {
     const canvas = canvasRef.current;
