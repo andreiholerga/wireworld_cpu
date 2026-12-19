@@ -6,6 +6,7 @@ import {
   getAppMetadata,
 } from '../services/index.ts';
 import { CanvasGridRenderer } from './CanvasGridRenderer.tsx';
+import { CpuInspector } from './CpuInspector.tsx';
 import { SimulationToolbar } from './SimulationToolbar.tsx';
 import './styles.css';
 
@@ -50,6 +51,14 @@ export function App() {
     serviceRef.current?.loadPreset('fibonacci');
     syncSnapshot();
   }, [syncSnapshot]);
+
+  const handlePatchRamByte = useCallback(
+    (addressInput: string, valueInput: string): void => {
+      serviceRef.current?.patchRamByte(addressInput, valueInput);
+      syncSnapshot();
+    },
+    [syncSnapshot],
+  );
 
   useEffect(() => {
     if (!isPlaying) {
@@ -139,11 +148,24 @@ export function App() {
         </div>
       ) : null}
 
-      <main style={{ flex: 1, display: 'flex', minHeight: '460px' }}>
+      <main
+        style={{
+          flex: 1,
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1.45fr) minmax(320px, 1fr)',
+          gap: '12px',
+          minHeight: '460px',
+        }}
+      >
         <CanvasGridRenderer
           grid={snapshot.caGrid}
           tick={snapshot.caTick}
           regions={snapshot.caRegions}
+        />
+        <CpuInspector
+          cpu={snapshot.cpu}
+          ram={snapshot.ram}
+          onPatchRamByte={handlePatchRamByte}
         />
       </main>
     </div>
