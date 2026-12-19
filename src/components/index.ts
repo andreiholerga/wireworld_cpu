@@ -16,6 +16,20 @@ export {
   splitVerticalSymmetric,
 } from './adders.ts';
 export {
+  CPU_MNEMONICS,
+  type CpuInstruction,
+  type CpuMnemonic,
+  type CpuPhase,
+  type CpuRunResult,
+  type CpuSnapshot,
+  type CpuStepResult,
+  type InstructionInput,
+  VonNeumannCpu,
+  createCpuFloorplan,
+  decodeInstruction,
+  encodeInstruction,
+} from './cpu.ts';
+export {
   type AluCircuit,
   type ArithmeticCircuits,
   type DivideResult,

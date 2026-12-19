@@ -211,8 +211,8 @@ export class WireworldRegister8 {
     }
 
     pulseRegister8(this.simulator, this.circuit, { data: valid, writeEnable: true });
-    // Advance 8 loop periods so WE + D0..D7 finish latching Q0..Q7 and entrance lines drain completely.
-    this.simulator.step(8 * period);
+    // Advance 5 loop periods so WE + D0..D7 finish latching Q0..Q7 and entrance lines drain cleanly.
+    this.simulator.step(5 * period);
 
     this.cachedValue = valid;
     const delta = this.simulator.tick - startTick;
@@ -478,30 +478,23 @@ export class BusInterfaceUnit {
   public readMemory(address: number): MemoryTransferResult {
     const validAddr = assertMemoryAddress(address, this.ram.size);
 
-    let ticks = 0;
-    ticks += this.mar.write(validAddr);
-    const marOut = this.mar.read();
-    ticks += marOut.ticksExecuted;
-
-    const ramRead = this.ram.read(marOut.value);
+    let ticks = this.mar.write(validAddr);
+    const ramRead = this.ram.read(this.mar.lastValue);
     ticks += ramRead.ticksExecuted;
-
     ticks += this.mdr.write(ramRead.value);
-    const mdrOut = this.mdr.read();
-    ticks += mdrOut.ticksExecuted;
 
     this.ticksExecuted += ticks;
     this.lastTransferRecord = {
       direction: 'READ',
-      address: marOut.value,
-      value: mdrOut.value,
+      address: this.mar.lastValue,
+      value: this.mdr.lastValue,
       addressMatched: true,
       ticksExecuted: ticks,
     };
 
     return {
-      address: marOut.value,
-      value: mdrOut.value,
+      address: this.mar.lastValue,
+      value: this.mdr.lastValue,
       ticksExecuted: ticks,
     };
   }
@@ -518,29 +511,22 @@ export class BusInterfaceUnit {
     const validAddr = assertMemoryAddress(address, this.ram.size);
     const validVal = assertUint8(value, 'BIU write value');
 
-    let ticks = 0;
-    ticks += this.mar.write(validAddr);
-    const marOut = this.mar.read();
-    ticks += marOut.ticksExecuted;
-
+    let ticks = this.mar.write(validAddr);
     ticks += this.mdr.write(validVal);
-    const mdrOut = this.mdr.read();
-    ticks += mdrOut.ticksExecuted;
-
-    ticks += this.ram.write(marOut.value, mdrOut.value);
+    ticks += this.ram.write(this.mar.lastValue, this.mdr.lastValue);
 
     this.ticksExecuted += ticks;
     this.lastTransferRecord = {
       direction: 'WRITE',
-      address: marOut.value,
-      value: mdrOut.value,
+      address: this.mar.lastValue,
+      value: this.mdr.lastValue,
       addressMatched: true,
       ticksExecuted: ticks,
     };
 
     return {
-      address: marOut.value,
-      value: mdrOut.value,
+      address: this.mar.lastValue,
+      value: this.mdr.lastValue,
       ticksExecuted: ticks,
     };
   }
