@@ -14,3 +14,19 @@ export {
   assemble,
   loadAssembledProgram,
 } from './assembler.ts';
+export {
+  type ServiceActionResult,
+  SimulatorService,
+  type SimulatorServiceSnapshot,
+} from './simulatorService.ts';
+export {
+  type ValidationErrorCode,
+  type ValidationIssue,
+  type ValidationResult,
+  classifyAssemblerError,
+  formatValidationIssue,
+  parseByteInput,
+  parseRamAddressInput,
+  validateAssemblySource,
+  validateStepCount,
+} from './validation.ts';
