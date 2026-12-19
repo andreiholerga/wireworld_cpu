@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BUILTIN_PROGRAMS,
   SimulatorService,
   type SimulatorServiceSnapshot,
-  formatValidationIssue,
   getAppMetadata,
 } from '../services/index.ts';
+import { AssemblyEditor } from './AssemblyEditor.tsx';
 import { CanvasGridRenderer } from './CanvasGridRenderer.tsx';
 import { CpuInspector } from './CpuInspector.tsx';
 import { SimulationToolbar } from './SimulationToolbar.tsx';
@@ -28,6 +29,10 @@ export function App() {
   );
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedHz, setSpeedHz] = useState(12);
+  const [activePresetId, setActivePresetId] = useState('fibonacci');
+  const [asmSource, setAsmSource] = useState(
+    () => BUILTIN_PROGRAMS.find((p) => p.id === 'fibonacci')!.source,
+  );
 
   const syncSnapshot = useCallback((): void => {
     if (serviceRef.current) {
@@ -48,9 +53,9 @@ export function App() {
 
   const handleReset = useCallback((): void => {
     setIsPlaying(false);
-    serviceRef.current?.loadPreset('fibonacci');
+    serviceRef.current?.assembleAndLoad(asmSource);
     syncSnapshot();
-  }, [syncSnapshot]);
+  }, [asmSource, syncSnapshot]);
 
   const handlePatchRamByte = useCallback(
     (addressInput: string, valueInput: string): void => {
@@ -59,6 +64,40 @@ export function App() {
     },
     [syncSnapshot],
   );
+
+  const handleSourceChange = useCallback((nextSource: string): void => {
+    setAsmSource(nextSource);
+    setActivePresetId('custom');
+  }, []);
+
+  const handleSelectPreset = useCallback(
+    (presetId: string): void => {
+      const found = BUILTIN_PROGRAMS.find((p) => p.id === presetId);
+      if (found) {
+        setIsPlaying(false);
+        setActivePresetId(found.id);
+        setAsmSource(found.source);
+        serviceRef.current?.loadPreset(found.id);
+        syncSnapshot();
+      }
+    },
+    [syncSnapshot],
+  );
+
+  const handleAssembleAndLoad = useCallback(
+    (source: string): void => {
+      setIsPlaying(false);
+      serviceRef.current?.assembleAndLoad(source);
+      syncSnapshot();
+    },
+    [syncSnapshot],
+  );
+
+  const handleRunProgram = useCallback((): void => {
+    setIsPlaying(false);
+    serviceRef.current?.runProgram(250);
+    syncSnapshot();
+  }, [syncSnapshot]);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -132,22 +171,6 @@ export function App() {
         onReset={handleReset}
       />
 
-      {snapshot.lastIssue ? (
-        <div
-          role="alert"
-          style={{
-            backgroundColor: 'rgba(127, 29, 29, 0.35)',
-            border: '1px solid #dc2626',
-            color: '#fecaca',
-            borderRadius: '8px',
-            padding: '8px 12px',
-            fontSize: '13px',
-          }}
-        >
-          {formatValidationIssue(snapshot.lastIssue)}
-        </div>
-      ) : null}
-
       <main
         style={{
           flex: 1,
@@ -157,11 +180,26 @@ export function App() {
           minHeight: '460px',
         }}
       >
-        <CanvasGridRenderer
-          grid={snapshot.caGrid}
-          tick={snapshot.caTick}
-          regions={snapshot.caRegions}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0 }}>
+          <div style={{ flex: 1, minHeight: '380px' }}>
+            <CanvasGridRenderer
+              grid={snapshot.caGrid}
+              tick={snapshot.caTick}
+              regions={snapshot.caRegions}
+            />
+          </div>
+          <AssemblyEditor
+            source={asmSource}
+            activePresetId={activePresetId}
+            pc={snapshot.cpu.pc}
+            assembled={snapshot.assembled}
+            issue={snapshot.lastIssue}
+            onSourceChange={handleSourceChange}
+            onSelectPreset={handleSelectPreset}
+            onAssembleAndLoad={handleAssembleAndLoad}
+            onRunProgram={handleRunProgram}
+          />
+        </div>
         <CpuInspector
           cpu={snapshot.cpu}
           ram={snapshot.ram}
