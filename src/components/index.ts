@@ -29,6 +29,22 @@ export {
   runCircuitOnce,
 } from './alu.ts';
 export {
+  ALU_OPCODES,
+  type AluCircuitBundle,
+  type AluFlags,
+  type AluOpcode,
+  type AluResult,
+  ExecutionUnit,
+  type LogicOpcode,
+  type LogicUnitCircuit,
+  type RegisterIndex,
+  assertRegisterIndex,
+  assertValidAluOpcode,
+  createAluCircuitBundle,
+  createLogicUnit8,
+  isValidAluOpcode,
+} from './eu.ts';
+export {
   type DiodeDirection,
   type GateCircuit,
   MAX_CLOCK_PERIOD,
