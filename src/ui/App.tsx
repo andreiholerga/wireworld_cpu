@@ -7,9 +7,12 @@ import {
 } from '../services/index.ts';
 import { AssemblyEditor } from './AssemblyEditor.tsx';
 import { CanvasGridRenderer } from './CanvasGridRenderer.tsx';
+import { ComponentPlayground } from './ComponentPlayground.tsx';
 import { CpuInspector } from './CpuInspector.tsx';
 import { SimulationToolbar } from './SimulationToolbar.tsx';
 import './styles.css';
+
+type ActiveTab = 'cpu' | 'playground';
 
 /**
  * Layer 3 — Root Presentation Component integrating the interactive HTML5 Canvas Wireworld
@@ -27,6 +30,7 @@ export function App() {
   const [snapshot, setSnapshot] = useState<SimulatorServiceSnapshot>(() =>
     serviceRef.current!.getSnapshot(),
   );
+  const [activeTab, setActiveTab] = useState<ActiveTab>('cpu');
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedHz, setSpeedHz] = useState(12);
   const [activePresetId, setActivePresetId] = useState('fibonacci');
@@ -142,70 +146,111 @@ export function App() {
           </p>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            gap: '8px',
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-            fontSize: '12px',
-            color: '#94a3b8',
-          }}
-        >
-          <span>R0–R3: [{snapshot.cpu.registers.join(', ')}]</span>
-          <span>AC: {snapshot.cpu.ac}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <nav aria-label="Workspace tabs" style={{ display: 'flex', gap: '6px' }}>
+            {(
+              [
+                { id: 'cpu', label: 'Von Neumann CPU' },
+                { id: 'playground', label: 'Component Playground' },
+              ] as const
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setActiveTab(tab.id);
+                  }}
+                  style={{
+                    backgroundColor: active ? '#0369a1' : '#1e293b',
+                    border: `1px solid ${active ? '#38bdf8' : '#334155'}`,
+                    color: active ? '#f0f9ff' : '#cbd5e1',
+                    borderRadius: '7px',
+                    padding: '6px 12px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div
+            style={{
+              display: 'flex',
+              gap: '8px',
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              fontSize: '12px',
+              color: '#94a3b8',
+            }}
+          >
+            <span>R0–R3: [{snapshot.cpu.registers.join(', ')}]</span>
+            <span>AC: {snapshot.cpu.ac}</span>
+          </div>
         </div>
       </header>
 
-      <SimulationToolbar
-        isPlaying={isPlaying}
-        isHalted={snapshot.isHalted}
-        tick={snapshot.caTick}
-        cycleCount={snapshot.cpu.cycleCount}
-        phase={snapshot.cpu.phase}
-        pc={snapshot.cpu.pc}
-        speedHz={speedHz}
-        onTogglePlay={() => setIsPlaying((prev) => !prev)}
-        onStepTick={handleStepTick}
-        onStepInstruction={handleStepInstruction}
-        onSpeedChange={setSpeedHz}
-        onReset={handleReset}
-      />
-
-      <main
-        style={{
-          flex: 1,
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.45fr) minmax(320px, 1fr)',
-          gap: '12px',
-          minHeight: '460px',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0 }}>
-          <div style={{ flex: 1, minHeight: '380px' }}>
-            <CanvasGridRenderer
-              grid={snapshot.caGrid}
-              tick={snapshot.caTick}
-              regions={snapshot.caRegions}
-            />
-          </div>
-          <AssemblyEditor
-            source={asmSource}
-            activePresetId={activePresetId}
+      {activeTab === 'playground' ? (
+        <ComponentPlayground />
+      ) : (
+        <>
+          <SimulationToolbar
+            isPlaying={isPlaying}
+            isHalted={snapshot.isHalted}
+            tick={snapshot.caTick}
+            cycleCount={snapshot.cpu.cycleCount}
+            phase={snapshot.cpu.phase}
             pc={snapshot.cpu.pc}
-            assembled={snapshot.assembled}
-            issue={snapshot.lastIssue}
-            onSourceChange={handleSourceChange}
-            onSelectPreset={handleSelectPreset}
-            onAssembleAndLoad={handleAssembleAndLoad}
-            onRunProgram={handleRunProgram}
+            speedHz={speedHz}
+            onTogglePlay={() => setIsPlaying((prev) => !prev)}
+            onStepTick={handleStepTick}
+            onStepInstruction={handleStepInstruction}
+            onSpeedChange={setSpeedHz}
+            onReset={handleReset}
           />
-        </div>
-        <CpuInspector
-          cpu={snapshot.cpu}
-          ram={snapshot.ram}
-          onPatchRamByte={handlePatchRamByte}
-        />
-      </main>
+
+          <main
+            style={{
+              flex: 1,
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 1.45fr) minmax(320px, 1fr)',
+              gap: '12px',
+              minHeight: '460px',
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0 }}>
+              <div style={{ flex: 1, minHeight: '380px' }}>
+                <CanvasGridRenderer
+                  grid={snapshot.caGrid}
+                  tick={snapshot.caTick}
+                  regions={snapshot.caRegions}
+                />
+              </div>
+              <AssemblyEditor
+                source={asmSource}
+                activePresetId={activePresetId}
+                pc={snapshot.cpu.pc}
+                assembled={snapshot.assembled}
+                issue={snapshot.lastIssue}
+                onSourceChange={handleSourceChange}
+                onSelectPreset={handleSelectPreset}
+                onAssembleAndLoad={handleAssembleAndLoad}
+                onRunProgram={handleRunProgram}
+              />
+            </div>
+            <CpuInspector
+              cpu={snapshot.cpu}
+              ram={snapshot.ram}
+              onPatchRamByte={handlePatchRamByte}
+            />
+          </main>
+        </>
+      )}
     </div>
   );
 }

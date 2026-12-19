@@ -15,6 +15,15 @@ export {
   loadAssembledProgram,
 } from './assembler.ts';
 export {
+  PLAYGROUND_COMPONENTS,
+  type PlaygroundComponentId,
+  type PlaygroundComponentSpec,
+  type PlaygroundInputs,
+  type PlaygroundInstance,
+  buildPlaygroundInstance,
+  parsePlaygroundByte,
+} from './playgroundService.ts';
+export {
   type ServiceActionResult,
   SimulatorService,
   type SimulatorServiceSnapshot,
