@@ -191,13 +191,29 @@ export class CircuitBuilder {
     }
 
     const transparentEmpty = options.transparentEmpty === true;
-    for (let y = 0; y < pattern.height; y += 1) {
-      for (let x = 0; x < pattern.width; x += 1) {
-        const state = pattern.get(x, y);
-        if (transparentEmpty && state === CellState.Empty) {
-          continue;
+    const src = pattern.rawBuffer();
+    const dst = this.grid.rawBuffer();
+    const pWidth = pattern.width;
+    const pHeight = pattern.height;
+    const dstWidth = this.width;
+
+    if (!transparentEmpty) {
+      for (let y = 0; y < pHeight; y += 1) {
+        const srcRow = y * pWidth;
+        const dstRow = (offsetY + y) * dstWidth + offsetX;
+        dst.set(src.subarray(srcRow, srcRow + pWidth), dstRow);
+      }
+      return this;
+    }
+
+    for (let y = 0; y < pHeight; y += 1) {
+      const srcRow = y * pWidth;
+      const dstRow = (offsetY + y) * dstWidth + offsetX;
+      for (let x = 0; x < pWidth; x += 1) {
+        const state = src[srcRow + x];
+        if (state !== CellState.Empty) {
+          dst[dstRow + x] = state;
         }
-        this.grid.set(offsetX + x, offsetY + y, state);
       }
     }
 

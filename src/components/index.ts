@@ -16,6 +16,19 @@ export {
   splitVerticalSymmetric,
 } from './adders.ts';
 export {
+  type AluCircuit,
+  type ArithmeticCircuits,
+  type DivideResult,
+  type MultiplyResult,
+  collectByteInputNames,
+  createMultiplierStage8,
+  createZeroDetector8,
+  divide8WithWireworld,
+  isZeroWithWireworld,
+  multiply8WithWireworld,
+  runCircuitOnce,
+} from './alu.ts';
+export {
   type DiodeDirection,
   type GateCircuit,
   MAX_CLOCK_PERIOD,
