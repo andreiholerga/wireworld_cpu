@@ -58,6 +58,22 @@ export {
   isProbeHigh,
 } from './gates.ts';
 export {
+  type AddressMatchResult,
+  type BiuCircuitBundle,
+  type BusDirection,
+  BusInterfaceUnit,
+  type BusTransferRecord,
+  DEFAULT_RAM_SIZE,
+  type MemoryTransferResult,
+  type MovTransferResult,
+  RamBank,
+  type RegisterReadResult,
+  WireworldRegister8,
+  assertMemoryAddress,
+  createBiuCircuitBundle,
+  matchAddressWithWireworld,
+} from './memory.ts';
+export {
   REGISTER_8_READ_LATENCY,
   REGISTER_BIT_READ_LATENCY,
   REGISTER_LOOP_PERIOD,
