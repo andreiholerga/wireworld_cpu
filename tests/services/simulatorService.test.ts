@@ -136,9 +136,11 @@ describe('services/validation and services/simulatorService', () => {
     expect(svc.stepCaTicks(5).snapshot.caTick).toBe(5);
     expect(svc.runProgram(0).issue?.code).toBe('INVALID_STEP_COUNT');
 
-    // RAM patch & read validation
+    // RAM patch & read validation (including empty string / whitespace literals)
     expect(svc.patchRamByte(99, 10).issue?.code).toBe('OUT_OF_BOUNDS_RAM');
+    expect(svc.patchRamByte('   ', 10).issue?.code).toBe('OUT_OF_BOUNDS_RAM');
     expect(svc.patchRamByte(5, 300).issue?.code).toBe('INVALID_BYTE');
+    expect(svc.patchRamByte(5, '').issue?.code).toBe('INVALID_BYTE');
     expect(svc.readRamByte(99).ok).toBe(false);
 
     expect(svc.patchRamByte('0x10', '0x7B').ok).toBe(true);

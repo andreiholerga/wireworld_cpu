@@ -240,6 +240,13 @@ function resolveAddressOrLabel(
         rawLine,
       );
     }
+    if (target >= ramSize) {
+      throw new AssemblerError(
+        `Label "${inner}" resolves to address ${target}, outside [0, ${ramSize - 1}].`,
+        lineNumber,
+        rawLine,
+      );
+    }
     return target;
   }
 

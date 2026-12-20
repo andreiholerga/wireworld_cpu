@@ -11,6 +11,8 @@ export interface CpuInspectorProps {
   readonly ram: Uint8Array;
   /** Callback to validate and patch a byte in RAM from string/hex/decimal inputs. */
   readonly onPatchRamByte: (addressInput: string, valueInput: string) => void;
+  /** Optional inline RAM validation diagnostic (e.g. `OUT_OF_BOUNDS_RAM` or `INVALID_BYTE`). */
+  readonly ramError?: string | null;
 }
 
 const panelStyle: CSSProperties = {
@@ -50,7 +52,7 @@ function toHexRaw(value: number): string {
  * `R0–R3`, ALU flags (`Z`, `C`, `N`, `V`, `DZ`), BIU bus transfer indicator, and an editable
  * RAM hexadecimal dump.
  */
-export function CpuInspector({ cpu, ram, onPatchRamByte }: CpuInspectorProps) {
+export function CpuInspector({ cpu, ram, onPatchRamByte, ramError = null }: CpuInspectorProps) {
   const [editAddr, setEditAddr] = useState('0x20');
   const [editVal, setEditVal] = useState('0x00');
 
@@ -234,6 +236,24 @@ export function CpuInspector({ cpu, ram, onPatchRamByte }: CpuInspectorProps) {
             </button>
           </form>
         </div>
+
+        {ramError ? (
+          <div
+            role="alert"
+            style={{
+              ...monoStyle,
+              backgroundColor: 'rgba(127, 29, 29, 0.35)',
+              border: '1px solid #ef4444',
+              borderRadius: '6px',
+              padding: '5px 8px',
+              marginBottom: '6px',
+              color: '#fecaca',
+              fontSize: '11px',
+            }}
+          >
+            {ramError}
+          </div>
+        ) : null}
 
         <div
           style={{

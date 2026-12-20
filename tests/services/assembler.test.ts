@@ -122,5 +122,10 @@ describe('services/assembler', () => {
     expectAsmError('JMP missing_label', /Undefined label/i, 1);
     expectAsmError('MOV [10], [20]', /Memory-to-memory MOV is not supported/i, 1);
     expectAsmError('MOV R0, [32]', /out of range/i, 1, { ramSize: 16 });
+    expectAsmError('JMP tail\ntail:', /resolves to address 2, outside \[0, 1\]/i, 1, { ramSize: 2 });
+
+    // CRLF line endings and tab separators assemble cleanly
+    const crlfProg = assemble('\tLOAD\tR0,\t0x2A\r\n\tHLT\r\n');
+    expect(Array.from(crlfProg.bytes)).toEqual([0x10, 0x2a, 0xf0, 0x00]);
   });
 });

@@ -70,6 +70,8 @@ export function ComponentPlayground() {
 
   const handleSelectComponent = (id: PlaygroundComponentId): void => {
     setSelectedId(id);
+    setByteAStr(String(inputs.byteA));
+    setByteBStr(String(inputs.byteB));
     setInputError(null);
     rebuildAndPulse(id, inputs);
   };
@@ -287,7 +289,12 @@ export function ComponentPlayground() {
           </button>
           <button
             type="button"
-            onClick={() => rebuildAndPulse(selectedId, inputs)}
+            onClick={() => {
+              setByteAStr(String(inputs.byteA));
+              setByteBStr(String(inputs.byteB));
+              setInputError(null);
+              rebuildAndPulse(selectedId, inputs);
+            }}
             style={actionButtonStyle('#1e293b', '#334155')}
           >
             Reset Pulse

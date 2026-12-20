@@ -4,6 +4,7 @@ import {
   BUILTIN_PROGRAMS,
   SimulatorService,
   type SimulatorServiceSnapshot,
+  formatValidationIssue,
   getAppMetadata,
 } from '../services/index.ts';
 import { AssemblyEditor } from './AssemblyEditor.tsx';
@@ -251,6 +252,13 @@ export function App() {
               cpu={snapshot.cpu}
               ram={snapshot.ram}
               onPatchRamByte={handlePatchRamByte}
+              ramError={
+                snapshot.lastIssue &&
+                (snapshot.lastIssue.code === 'OUT_OF_BOUNDS_RAM' ||
+                  snapshot.lastIssue.code === 'INVALID_BYTE')
+                  ? formatValidationIssue(snapshot.lastIssue)
+                  : null
+              }
             />
           </main>
         </>
